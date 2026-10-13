@@ -3,13 +3,15 @@
 
 爬虫会下载**每个舰娘每个皮肤的所有立绘版本**：默认、没有背景（Without BG）、和谐（Censored）、和谐且没有背景（Censored Without BG），以及皮肤立绘里的其他版本。
 
-加上 `--include` 参数，还可以下载图库页面以外的美术资源：剧情 CG、加载画面、漫画、皮肤背景等等。详见[美术资源合集](#美术资源合集)。
+加上 `--include` 参数，还可以下载图库页面以外的美术资源：剧情 CG、加载画面、漫画、皮肤背景等等。`--include bwiki` 还会下载 [BWIKI](https://wiki.biligame.com/blhx/影画相关) 收录的剧情地图、CG、登录界面和特殊背景。详见[美术资源合集](#美术资源合集)。
 
 ## 原理
 爬虫不使用浏览器，而是直接调用 Wiki 的 MediaWiki API：
 1. 几次查询获取 Wiki 上所有舰娘的图库页面。
 2. 一次批量查询检查哪些舰娘的图库页面自上次运行后有改动，只重新读取有改动的 `<舰娘>/Gallery` 页面。
 3. 从 Wiki 的图片服务器并行下载原图。
+
+`--include bwiki` 则只读取 BWIKI 上的一个页面。BWIKI 会屏蔽请求太多（几十次以上）的网络，所以每次运行只发一次请求：页面本身就带有所有图片说明和每张原图的链接。第一次运行，以及页面修改后的第一次运行，会再多发一次请求，查询页面上没有显示出来的个别图片。
 
 扫描全部 901 个舰娘大约需要 80 秒；如果没有改动，重新运行只需几秒。之后的下载时间只取决于新图片的数量。
 
@@ -26,8 +28,10 @@
 
 每个美术资源合集会保存在各自的文件夹里，文件名沿用 Wiki 上的名称（本身已经足够清楚），例如 `comics/Manga 1.png`。剧情图片还会按剧情分成子文件夹，例如 `story/A Rose on the High Tower/Memory A Rose on the High Tower CG 1.png`。
 
+BWIKI 的图片保存在 `bwiki/<栏目>/` 里，例如 `bwiki/loading screens/Bg 00.png`。剧情图片按剧情分文件夹，文件夹名取自页面上的图片说明，例如 `bwiki/story/主线剧情/Bg story 1.png`；少数没有说明的图片直接放在 `bwiki/story/`。图片说明本身（画师署名、描述及其链接）保存在 `bwiki/captions.json`，以图片在 `bwiki/` 里的路径为键。`bwiki/manifest.json` 记录 BWIKI 的下载情况，所以只新增 BWIKI 图片时 `images/manifest.json` 不会改变。
+
 ## 美术资源合集
-`--include` 可以下载立绘以外的美术资源。Wiki 用分类（Category）整理这些文件，而分类列表里直接带有原图的地址，所以列出所有合集只需要一分钟左右，也不用解析任何页面。
+`--include` 可以下载立绘以外的美术资源。Wiki 用分类（Category）整理这些文件，而分类列表里直接带有原图的地址，所以列出所有合集只需要一分钟左右。只有 `bwiki` 例外：它来自中文 BWIKI 的一个页面（见 [BWIKI 图片](#bwiki-图片)）。
 
 | 名称 | 内容 | 文件数 | 大小 |
 | --- | --- | ---: | ---: |
@@ -41,15 +45,30 @@
 | `banners` | 活动横幅 | 285 | 47 MB |
 | `icons` | 舰娘头像、船坞头像和 Q 版头像 | 7401 | 253 MB |
 | `collectibles` | 纪念册贴纸、勋章、头像框和剧情缩略图 | 853 | 68 MB |
+| `bwiki` | 来自中文 BWIKI 的剧情地图和 CG、登录界面和特殊背景 | 1657 | 2.3 GB |
 
-另外有两个快捷名称：`art` 表示插画类的合集，即 `story`、`loading`、`backgrounds`、`sirens` 和 `artwork`（1577 个文件，约 1.8 GB）；`all` 表示全部合集（10927 个文件，约 3.1 GB）。漫画不包含在 `art` 里，需要的话请单独指定。
+另外有两个快捷名称：`art` 表示英文 Wiki 上插画类的合集，即 `story`、`loading`、`backgrounds`、`sirens` 和 `artwork`（1577 个文件，约 1.8 GB）；`all` 表示全部合集（12584 个文件，约 5.4 GB）。漫画不包含在 `art` 里，需要的话请单独指定。`bwiki` 也不包含在 `art` 里：它和 `story`、`loading`、`backgrounds` 有重叠，只是文件名不同，尺寸也常常不同，需要的话请单独指定。
 
 ```
-python scraper.py --list-collections           # 显示上面这张表
-python scraper.py --include story comics       # 立绘加上这两个合集
-python scraper.py --include art                # 立绘加上全部美术资源
-python scraper.py --no-paintings --include art # 只下载美术资源
+python scraper.py --list-collections             # 显示上面这张表
+python scraper.py --include story comics         # 立绘加上这两个合集
+python scraper.py --include art                  # 立绘加上全部美术资源
+python scraper.py --no-paintings --include art   # 只下载美术资源
+python scraper.py --no-paintings --include bwiki # 只下载 BWIKI 的图片
 ```
+
+### BWIKI 图片
+`bwiki` 下载 BWIKI 页面 [影画相关](https://wiki.biligame.com/blhx/影画相关) 里的所有图库，并且总是下载原图。页面上的每个栏目对应一个文件夹：
+
+| 页面栏目 | 文件夹 | 文件数 |
+| --- | --- | ---: |
+| 剧情地图/关卡背景/CG | `bwiki/story/<剧情>/` | 797 |
+| 登录界面/过场图（包括当前登录图） | `bwiki/loading screens/` | 642 |
+| 特殊背景 | `bwiki/special backgrounds/` | 178 |
+| 早期碧蓝壁纸 | `bwiki/early wallpapers/` | 13 |
+| 国服/国际服/日服登录加载图 | `bwiki/update screens/` | 27 |
+
+BWIKI 会暂时屏蔽请求太多的网络。如果爬虫提示 BWIKI 正在限制你的网络，等大约 10 分钟再运行。如果图片下载失败，可以加上 `--workers 2` 重新运行。
 
 ## 怎么跑
 ```

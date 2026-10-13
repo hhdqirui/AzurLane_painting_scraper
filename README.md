@@ -3,13 +3,15 @@ This is a scraper written in Python that downloads ship paintings from the [Azur
 
 It downloads **every painting variant of every skin of every ship**: Default, Without BG, Censored, Censored Without BG and any other variant shown in a skin's painting viewer.
 
-With `--include` it also downloads the artwork that lives outside the ship galleries: story CGs, loading screens, comics, skin backgrounds and more. See [Artwork collections](#artwork-collections).
+With `--include` it also downloads the artwork that lives outside the ship galleries: story CGs, loading screens, comics, skin backgrounds and more. `--include bwiki` adds the story maps, CGs, login screens and special backgrounds collected on the Chinese [BWIKI](https://wiki.biligame.com/blhx/影画相关). See [Artwork collections](#artwork-collections).
 
 ## How it works
 The scraper does not use a browser. It talks to the wiki's MediaWiki API directly:
 1. A few queries list every ship gallery page on the wiki.
 2. One batched query checks which ship galleries changed since the last run. Only those `<Ship>/Gallery` pages are read again.
 3. Full-size original images are downloaded from the wiki's image server in parallel.
+
+`--include bwiki` reads a single page of the Chinese BWIKI instead. BWIKI blocks networks that send more than a few dozen requests, so the scraper makes one request per run: the page itself, which carries every caption and a link to every full-size image. The first run, and the first run after the page is edited, makes one more request to look up the odd image the page does not display.
 
 A full scan of all 901 ships takes about 80 seconds, and a re-run with nothing changed takes a few seconds. After that, the download time depends only on how many images are new.
 
@@ -26,8 +28,10 @@ Punctuation is removed from skin names.
 
 Each artwork collection goes into its own folder and keeps the wiki's file name, which is already descriptive, e.g. `comics/Manga 1.png`. Story images are additionally split into a folder per story, e.g. `story/A Rose on the High Tower/Memory A Rose on the High Tower CG 1.png`.
 
+BWIKI images go into `bwiki/<section>/`, e.g. `bwiki/loading screens/Bg 00.png`. Story images are split into a folder per story, named after the Chinese caption on the page, e.g. `bwiki/story/主线剧情/Bg story 1.png`; the few without a caption stay in `bwiki/story/`. The captions themselves (artist credits, descriptions and their links) are kept in `bwiki/captions.json`, keyed by the image's path inside `bwiki/`. `bwiki/manifest.json` holds the BWIKI bookkeeping, so `images/manifest.json` does not change when only BWIKI images are added.
+
 ## Artwork collections
-`--include` adds artwork that is not a ship painting. The wiki files these under categories, and a category listing gives the original image URLs directly, so listing every collection takes about a minute and no page has to be parsed.
+`--include` adds artwork that is not a ship painting. The wiki files these under categories, and a category listing gives the original image URLs directly, so listing every collection takes about a minute. `bwiki` is the exception: it comes from one page of the Chinese BWIKI (see [BWIKI images](#bwiki-images)).
 
 | Name | What it is | Files | Size |
 | --- | --- | ---: | ---: |
@@ -41,15 +45,30 @@ Each artwork collection goes into its own folder and keeps the wiki's file name,
 | `banners` | Event banners | 285 | 47 MB |
 | `icons` | Ship, shipyard and chibi icons | 7401 | 253 MB |
 | `collectibles` | Album stickers, medallions, portrait frames and memory thumbnails | 853 | 68 MB |
+| `bwiki` | Story maps and CGs, login screens and special backgrounds from the Chinese BWIKI | 1657 | 2.3 GB |
 
-Two shortcuts select several at once: `art` is the drawn artwork — `story`, `loading`, `backgrounds`, `sirens` and `artwork` (1577 files, about 1.8 GB) — and `all` is every collection (10927 files, about 3.1 GB). The comic strips are not part of `art`; ask for them by name.
+Two shortcuts select several at once: `art` is the drawn artwork from the English wiki — `story`, `loading`, `backgrounds`, `sirens` and `artwork` (1577 files, about 1.8 GB) — and `all` is every collection (12584 files, about 5.4 GB). The comic strips are not part of `art`; ask for them by name. Neither is `bwiki`: it overlaps `story`, `loading` and `backgrounds` under other file names and often at other sizes, so ask for it by name too.
 
 ```
-python scraper.py --list-collections           # show the table above
-python scraper.py --include story comics       # paintings plus those two collections
-python scraper.py --include art                # paintings plus all artwork
-python scraper.py --no-paintings --include art # only the artwork
+python scraper.py --list-collections             # show the table above
+python scraper.py --include story comics         # paintings plus those two collections
+python scraper.py --include art                  # paintings plus all artwork
+python scraper.py --no-paintings --include art   # only the artwork
+python scraper.py --no-paintings --include bwiki # only the BWIKI images
 ```
+
+### BWIKI images
+`bwiki` downloads the galleries of the BWIKI page [影画相关](https://wiki.biligame.com/blhx/影画相关), always as the full-size original. Each section of the page becomes a folder:
+
+| Section on the page | Folder | Files |
+| --- | --- | ---: |
+| 剧情地图/关卡背景/CG (story maps, level backgrounds and CGs) | `bwiki/story/<story>/` | 797 |
+| 登录界面/过场图 (login and loading screens, with the current login screen) | `bwiki/loading screens/` | 642 |
+| 特殊背景 (special backgrounds: home screen, oath, guild and skin-theme backgrounds) | `bwiki/special backgrounds/` | 178 |
+| 早期碧蓝壁纸 (early wallpapers) | `bwiki/early wallpapers/` | 13 |
+| 国服/国际服/日服登录加载图 (faction update screens of the CN, EN and JP servers) | `bwiki/update screens/` | 27 |
+
+BWIKI temporarily blocks networks that send too many requests. If the scraper reports that BWIKI is rate-limiting your network, wait about 10 minutes and run it again. If image downloads fail, run it again with `--workers 2`.
 
 ## How to run
 ```
