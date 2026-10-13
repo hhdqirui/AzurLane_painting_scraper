@@ -7,8 +7,9 @@ the original paintings are downloaded straight from the image server in parallel
 Every painting variant of every skin is saved (Default, Without BG, Censored, ...).
 `--include` additionally downloads the artwork the wiki keeps outside the ship
 galleries: story CGs, loading screens, comics and so on, each enumerated from a
-wiki category. Images that already exist in the output folder are skipped, so
-re-running the scraper only downloads what is new.
+wiki category. `--include bwiki` reads one page of the Chinese BWIKI instead.
+Images that already exist in the output folder are skipped, so re-running the
+scraper only downloads what is new.
 """
 import argparse
 import hashlib
@@ -18,8 +19,10 @@ import re
 import string
 import sys
 import threading
+import time
 import unicodedata
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from html import unescape
 from urllib.parse import quote, unquote, urljoin
 
 import requests
@@ -45,9 +48,24 @@ DOWNLOAD_ATTEMPTS = 2
 MAX_FAILURES_IN_A_ROW = 10
 CATEGORY_LIMIT = 500
 
+BWIKI_API_URL = 'https://wiki.biligame.com/blhx/api.php'
+# BWIKI's firewall blocks a network after a few dozen API calls, so each run makes one or two
+BWIKI_API_INTERVAL = 3
+BWIKI_BLOCKED = ('BWIKI is rate-limiting this network (blocked by its security policy); '
+                 'wait about 10 minutes and run again')
+# headings of the BWIKI page and the folders their galleries are saved to
+BWIKI_SECTIONS = {'剧情地图/关卡背景/CG': 'story', '登录界面/过场图': 'loading screens',
+                  '特殊背景': 'special backgrounds', '早期碧蓝壁纸': 'early wallpapers',
+                  '国服/国际服/日服登录加载图': 'update screens'}
+BWIKI_LEAD_FOLDER = 'loading screens'   # the page opens with the current login screen
+BWIKI_STORY_FOLDER = 'story'            # captions there name the story -> a folder per story
+BWIKI_FOLDER_MAX = 60
+CAPTIONS_NAME = 'captions.json'
+
 # Artwork that is not a ship painting. Each collection becomes one folder in the
-# output directory and is filled from the wiki categories listed here, which give
-# the original image URLs directly, so no page has to be parsed.
+# output directory. Most are filled from the wiki categories listed here, which give
+# the original image URLs directly, so no page has to be parsed. `bwiki` instead
+# parses a single BWIKI page whose galleries hold the game's backgrounds and CGs.
 COLLECTIONS = {
     'story': {
         'folder': 'story',
@@ -102,6 +120,11 @@ COLLECTIONS = {
         'categories': ['Commemorative Album stickers', 'Commemorative Album thumbnails', 'Medallions',
                        'Portrait frames', 'Memory thumbnails', 'Character Memory folders', 'Chat stickers'],
     },
+    'bwiki': {
+        'folder': 'bwiki',
+        'about': 'story maps and CGs, login screens and special backgrounds from the Chinese BWIKI',
+        'bwiki_page': '影画相关',
+    },
 }
 # "art" is the drawn artwork, leaving out the comic strips as well as the icons
 ART_COLLECTIONS = ('story', 'loading', 'backgrounds', 'sirens', 'artwork')
@@ -110,11 +133,33 @@ STORY_RE = re.compile(r'Memory (.+?) (?:CG|Background|Sprite|Chibi)\b', re.IGNOR
 # keeps collection entries in the manifest apart from the `<ship>|<file>` painting entries
 COLLECTION_KEY_PREFIX = '@'
 
+HTML_COMMENT_RE = re.compile(r'<!--.*?(?:-->|$)', re.S)
+# the parts of the BWIKI page that matter: headings, galleries and inline images
+BWIKI_TOKEN_RE = re.compile(
+    r'^(?P<eq>={2,6})[ \t]*(?P<heading>[^\n]+?)[ \t]*(?P=eq)[ \t]*$'
+    r'|<gallery\b[^>]*>(?P<gallery>.*?)</gallery>'
+    r'|\[\[[ \t]*(?:file|image|文件|图像)[ \t]*:[ \t]*(?P<link>[^|\]\n]+)', re.I | re.M | re.S)
+# the name runs up to its extension, because one line reads `Bg_442.png<a href=...>`
+BWIKI_LINE_RE = re.compile(r'^\s*(?:(?:file|image|文件|图像)\s*:\s*)?'
+                           r'(?P<name>[^|<>\[\]{}\n]+?\.(?:png|jpe?g|gif|webp))(?=\s*(?:[|<]|$))(?P<rest>.*)$', re.I)
+BWIKI_PREFIX_RE = re.compile(r'^\s*(?:file|image|文件|图像)\s*:', re.I)
+# rendered file links look like `/blhx/文件:Bg_story_1.png` once unquoted
+BWIKI_FILE_LINK_RE = re.compile(r'(?:文件|File):([^?#]+)$')
+# options a gallery line may carry besides its caption
+GALLERY_OPTION_RE = re.compile(r'^\s*(?:alt|link|page|lang|class)\s*=', re.I)
+HREF_RE = re.compile(r'href\s*=\s*["\']([^"\']+)["\']', re.I)
+URL_RE = re.compile(r'https?://[^\s<>"\'\[\]|]+', re.I)
+BR_RE = re.compile(r'<br\s*/?>', re.I)
+EXTERNAL_LINK_RE = re.compile(r'\[(?:https?:)?//[^\s\]]+(?:\s+([^\]]*))?\]', re.I)
+WIKI_LINK_RE = re.compile(r'\[\[([^|\]]*)(?:\|([^\]]*))?\]\]')
+TAG_RE = re.compile(r'<[^>]*>')
+
 PUNCTUATION_TABLE = str.maketrans('', '', string.punctuation)
 WINDOWS_ILLEGAL_TABLE = str.maketrans('', '', '<>:"/\\|?*')
 
 _thread_local = threading.local()
 stop_event = threading.Event()
+_bwiki_last_call = float('-inf')
 
 
 class Cancelled(Exception):
@@ -147,6 +192,33 @@ def api_get(**params):
         return res.json()
     except ValueError:
         raise RuntimeError('wiki API did not return JSON (blocked by bot protection?)') from None
+
+
+def bwiki_get(**params):
+    """Call the BWIKI API once. Main thread only.
+
+    BWIKI sits behind a firewall (Tencent EdgeOne) that blocks a network for several
+    minutes after a few dozen requests, and its block page comes back with HTTP 567
+    or even 200. So calls are spaced out, nothing is retried (the session from
+    get_session() would turn one slow parse into four requests), and a run that sees
+    an error makes no further BWIKI calls.
+    """
+    global _bwiki_last_call
+    delay = _bwiki_last_call + BWIKI_API_INTERVAL - time.monotonic()
+    if delay > 0:
+        time.sleep(delay)
+    params.update(format='json', formatversion='2')
+    try:
+        res = requests.get(BWIKI_API_URL, params=params, headers={'User-Agent': USER_AGENT}, timeout=(10, 120))
+    finally:
+        _bwiki_last_call = time.monotonic()
+    if res.status_code == 567:
+        raise RuntimeError(BWIKI_BLOCKED)
+    res.raise_for_status()
+    try:
+        return res.json()
+    except ValueError:
+        raise RuntimeError(BWIKI_BLOCKED) from None
 
 
 def fetch_ship_names():
@@ -199,8 +271,14 @@ def fetch_category_files(category):
         params = data['continue']
 
 
-def fetch_collection_files(key):
-    """Return the images of every wiki category that makes up a collection."""
+def fetch_collection_files(key, cache=None):
+    """Return the images of every wiki category that makes up a collection.
+
+    A BWIKI collection is read from its page instead; `cache` is where it keeps the
+    answers of earlier runs (see fetch_bwiki_files).
+    """
+    if 'bwiki_page' in COLLECTIONS[key]:
+        return fetch_bwiki_files(COLLECTIONS[key]['bwiki_page'], {} if cache is None else cache)
     found = {}
     for category in COLLECTIONS[key]['categories']:
         for item in fetch_category_files(category):
@@ -213,19 +291,23 @@ def safe_path_part(name):
     return name.translate(WINDOWS_ILLEGAL_TABLE).strip(' .') or 'unnamed'
 
 
-def collection_path(key, wiki_file):
+def collection_path(key, item):
     """Where one collection image is saved, relative to the output folder.
 
     Wiki file names are already descriptive and unique, so they are kept as they
-    are. Story images are additionally split into a folder per story.
+    are. Story images are additionally split into a folder per story, and BWIKI
+    images into a folder per page section. Paths always use `/`, so the manifest
+    reads the same on every platform.
     """
+    wiki_file = item['wiki_file']
     parts = [COLLECTIONS[key]['folder']]
+    parts += [safe_path_part(part) for part in item.get('subfolder', ())]
     if COLLECTIONS[key].get('group_by_story'):
         story = STORY_RE.match(wiki_file)
         if story:
             parts.append(safe_path_part(story.group(1)))
     parts.append(safe_path_part(wiki_file))
-    return os.path.join(*parts)
+    return '/'.join(parts)
 
 
 def expand_collections(names):
@@ -253,14 +335,19 @@ def panel_label(panel):
     return tabs[index].text_content().strip() if index < len(tabs) else None
 
 
+def thumb_to_original(thumb_src, base):
+    """Turn a thumbnail URL into the URL of the full-size original."""
+    url = urljoin(base, thumb_src)
+    if '/thumb/' in url:
+        # .../images/thumb/5/53/Name.png/468px-Name.png -> .../images/5/53/Name.png
+        url = url.replace('/thumb/', '/', 1).rsplit('/', 1)[0]
+    return url
+
+
 def original_url(thumb_src, wiki_file):
     """Turn a gallery thumbnail URL into the URL of the full-size original."""
     if thumb_src:
-        url = urljoin(IMAGE_BASE_URL, thumb_src)
-        if '/thumb/' in url:
-            # .../images/thumb/5/53/Name.png/468px-Name.png -> .../images/5/53/Name.png
-            url = url.replace('/thumb/', '/', 1).rsplit('/', 1)[0]
-        return url
+        return thumb_to_original(thumb_src, IMAGE_BASE_URL)
     # MediaWiki stores files under md5-based directories
     name = wiki_file.replace(' ', '_')
     digest = hashlib.md5(name.encode('utf-8')).hexdigest()
@@ -356,6 +443,226 @@ def fetch_paintings(ship):
             return None
         raise RuntimeError(data['error'].get('info'))
     return parse_gallery(data['parse']['text'])
+
+
+def bwiki_name(name):
+    """Return a file name the way BWIKI stores it, e.g. `bg_story_1.png` -> `Bg story 1.png`.
+
+    The page's wikitext spells names loosely and the rendered links percent-encode
+    them, so both sides are brought to this form before they are matched.
+    """
+    if '%' in name:
+        name = unquote(name)
+    name = BWIKI_PREFIX_RE.sub('', name)
+    name = unicodedata.normalize('NFC', re.sub(r'[\s_]+', ' ', name).strip())
+    return name[:1].upper() + name[1:]
+
+
+def clean_caption(raw):
+    """Return (text, links) for a gallery caption, which mixes wikitext and HTML.
+
+    Captions are artist credits such as `<a href="https://www.pixiv.net/...">P站 by:D.</a>`
+    or descriptions such as `主界面白天<br>画师：[https://twitter.com/x name]`; the
+    text keeps what a reader sees and the links keep where it points to.
+    """
+    links = []
+    for url in HREF_RE.findall(raw) + URL_RE.findall(raw):
+        url = unescape(url)
+        if url not in links:
+            links.append(url)
+    text = BR_RE.sub(' ', raw)
+    text = EXTERNAL_LINK_RE.sub(lambda m: m.group(1) or '', text)
+    text = WIKI_LINK_RE.sub(lambda m: m.group(2) if m.group(2) is not None else m.group(1), text)
+    text = re.sub(r"'{2,}", '', text)
+    text = unescape(TAG_RE.sub('', text))
+    # split() also breaks at the ideographic space U+3000
+    return unicodedata.normalize('NFC', ' '.join(text.split())), links
+
+
+def gallery_caption(rest):
+    """Return the raw caption from what follows the file name on a gallery line.
+
+    MediaWiki uses the last part that is not an option such as `alt=`; `|` inside
+    `[[...]]` does not separate parts.
+    """
+    rest = rest.strip()
+    if rest.startswith('|'):
+        rest = rest[1:]
+    parts = re.split(r'\|(?![^\[]*\]\])', rest)
+    parts = [part for part in parts if not GALLERY_OPTION_RE.match(part)]
+    return parts[-1].strip() if parts else ''
+
+
+def story_folder(raw_caption):
+    """Name the folder of a story image after its caption, which names the story."""
+    first_line = BR_RE.split(raw_caption, 1)[0]
+    text = ' '.join(URL_RE.sub('', clean_caption(first_line)[0]).split())
+    return text[:BWIKI_FOLDER_MAX].strip()
+
+
+def parse_bwiki_page(wikitext):
+    """Return (entries, warnings) for the wikitext of the BWIKI page.
+
+    The page is a run of `===Heading===` sections, each holding `<gallery>` blocks
+    with one `File.png|caption` per line. Every gallery line becomes an entry
+    {name, section, subfolder, caption, links}, in page order; a file may appear more
+    than once. Images placed before the first heading are the page's lead images.
+    """
+    entries = []
+    warnings = []
+    section, folder = None, BWIKI_LEAD_FOLDER
+    found = {heading: 0 for heading in BWIKI_SECTIONS}
+    unknown = {}
+    unparsed = []
+    # the page keeps old galleries around in comments
+    for match in BWIKI_TOKEN_RE.finditer(HTML_COMMENT_RE.sub('', wikitext)):
+        if match.group('heading') is not None:
+            section = match.group('heading').strip()
+            folder = BWIKI_SECTIONS.get(section) or safe_path_part(section)
+        elif match.group('link') is not None:
+            if section is None:
+                entries.append({'name': bwiki_name(match.group('link')), 'section': None,
+                                'subfolder': [folder], 'caption': '', 'links': []})
+        else:
+            for line in match.group('gallery').splitlines():
+                if not line.strip():
+                    continue
+                parsed = BWIKI_LINE_RE.match(line)
+                if not parsed:
+                    unparsed.append(line.strip())
+                    continue
+                raw = gallery_caption(parsed.group('rest'))
+                caption, links = clean_caption(raw)
+                subfolder = [folder]
+                story = story_folder(raw) if folder == BWIKI_STORY_FOLDER else ''
+                if story:
+                    subfolder.append(story)
+                entries.append({'name': bwiki_name(parsed.group('name')), 'section': section,
+                                'subfolder': subfolder, 'caption': caption, 'links': links})
+                if section in found:
+                    found[section] += 1
+                elif section is not None:
+                    unknown[section, folder] = unknown.get((section, folder), 0) + 1
+    for (heading, folder), count in unknown.items():
+        warnings.append('{} images under the unknown heading "{}" go to the folder "{}"'.format(count, heading, folder))
+    for heading, count in found.items():
+        if not count:
+            warnings.append('no images under the heading "{}"; the page layout may have changed'.format(heading))
+    if unparsed:
+        warnings.append('{} gallery lines could not be read, e.g. {!r}'.format(len(unparsed), unparsed[0]))
+    return entries, warnings
+
+
+def bwiki_image_urls(page_html):
+    """Return {file name: (original URL, width, height)} for every image on the rendered page.
+
+    Files are stored under hashed names, so the URL cannot be built from the file
+    name; the thumbnail on the page leads to the full-size original instead.
+    """
+    found = {}
+    for link in html.fromstring(page_html).xpath('//a[.//img]'):
+        title = BWIKI_FILE_LINK_RE.search(unquote(link.get('href') or ''))
+        img = link.find('.//img')
+        if not title or not img.get('src'):
+            continue
+        name = bwiki_name(title.group(1))
+        if name not in found:
+            width, height = img.get('data-file-width'), img.get('data-file-height')
+            found[name] = (thumb_to_original(img.get('src'), BWIKI_API_URL),
+                           int(width) if width and width.isdigit() else None,
+                           int(height) if height and height.isdigit() else None)
+    return found
+
+
+def lookup_bwiki_files(names):
+    """Ask the BWIKI API about files the rendered page shows no image for.
+
+    Returns {name: {url, size, width, height}}, or {name: None} for a file that does
+    not exist or is not an image. A `continue` in the answer is ignored on purpose:
+    here it pages through a file's older revisions, not on to the next files, and
+    following it only repeats the request until the firewall steps in.
+    """
+    titles = {}
+    for name in names:
+        titles.setdefault('File:' + name, []).append(name)
+    data = bwiki_get(action='query', prop='imageinfo', iiprop='url|size|mime', redirects='1',
+                     titles='|'.join(titles))
+    if 'error' in data:
+        raise RuntimeError('file lookup failed: {}'.format(data['error'].get('info')))
+    query = data.get('query', {})
+    # two spellings of one file must not overwrite each other, hence the lists
+    for step in query.get('normalized', []) + query.get('redirects', []):
+        if step['from'] in titles:
+            titles.setdefault(step['to'], []).extend(titles.pop(step['from']))
+    found = {}
+    for page in query.get('pages', []):
+        info = (page.get('imageinfo') or [{}])[0]
+        answer = None
+        if info.get('url') and (info.get('mime') or '').startswith('image/'):
+            answer = {'url': info['url'], 'size': info.get('size') or 0,
+                      'width': info.get('width'), 'height': info.get('height')}
+        for name in titles.get(page.get('title'), []):
+            found[name] = answer
+    return found
+
+
+def fetch_bwiki_files(page, cache):
+    """Return [{wiki_file, url, width, height, subfolder, captions}] for a BWIKI page.
+
+    One parse request returns the page's wikitext, which gives the sections and
+    captions, and its rendered HTML, whose thumbnails give the original URLs. Only
+    files the HTML shows no thumbnail for are looked up, in at most one more
+    request, and the answers are kept in `cache` until the page is edited.
+    """
+    data = bwiki_get(action='parse', page=page, prop='text|wikitext|revid', redirects='1')
+    if 'error' in data or 'parse' not in data:
+        raise RuntimeError('page "{}" failed: {}'.format(page, data.get('error', {}).get('info')))
+    parsed = data['parse']
+    if cache.get('revid') != parsed['revid']:
+        cache.clear()
+        cache.update(revid=parsed['revid'], lookups={})
+    entries, warnings = parse_bwiki_page(parsed['wikitext'])
+    urls = bwiki_image_urls(parsed['text'])
+
+    # a file listed twice is saved once, where it first appears, but keeps both captions
+    by_name = {}
+    for entry in entries:
+        item = by_name.setdefault(entry['name'], {'wiki_file': entry['name'], 'subfolder': entry['subfolder'],
+                                                  'captions': []})
+        if entry['caption'] or entry['links']:
+            item['captions'].append({key: entry[key] for key in ('section', 'caption', 'links')})
+
+    lookups = cache['lookups']
+    unknown = [name for name in by_name if name not in urls and name not in lookups]
+    if unknown:
+        try:
+            lookups.update(lookup_bwiki_files(unknown[:API_BATCH_SIZE]))
+        except Exception as e:
+            warnings.append('could not look up {} files, re-run to retry: {}'.format(len(unknown), e))
+
+    items = []
+    missing = []
+    not_looked_up = 0
+    for name, item in by_name.items():
+        if name in urls:
+            url, width, height = urls[name]
+            item.update(url=url, width=width, height=height)
+        elif lookups.get(name):
+            item.update(lookups[name])
+        else:
+            if name in lookups:
+                missing.append(name)
+            else:
+                not_looked_up += 1
+            continue
+        items.append(item)
+    if missing:
+        warnings.append('{} files on the page do not exist: {}'.format(len(missing), ', '.join(sorted(missing))))
+    if not_looked_up and len(unknown) > API_BATCH_SIZE:
+        warnings.append('{} files are not shown on the page; re-run to look up the rest'.format(not_looked_up))
+    for warning in warnings:
+        print('    warning: ' + warning)
+    return sorted(items, key=lambda item: item['wiki_file'])
 
 
 def clean(text, keep_punctuation=False):
@@ -494,6 +801,9 @@ def print_collections():
 
 
 def main():
+    # file names from BWIKI are Chinese, which a non-UTF-8 console cannot print
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='backslashreplace')
     args = parse_args()
     if args.list_collections:
         print_collections()
@@ -588,28 +898,76 @@ def main():
             total_skins, total_images, present, len(tasks)))
 
     # Phase 2b: artwork that lives outside the ship galleries
+    # A BWIKI collection keeps its bookkeeping in a manifest inside its own folder, so
+    # the manifest in out_dir does not change when only those images are added.
+    side_manifests = {}
+
+    def save_side_manifests():
+        for path, side_manifest in side_manifests.items():
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            save_manifest(path, side_manifest)
+
     if collections:
         print('\nArtwork collections:')
-    for key in collections:
-        try:
-            items = fetch_collection_files(key)
-        except Exception as e:
-            print('  {:<13} FAILED to list: {}'.format(key, e))
-            failures.append('{} (collection): {}'.format(key, e))
-            continue
-        new_bytes = 0
-        new_count = 0
-        for item in items:
-            filename = collection_path(key, item['wiki_file'])
-            manifest_key = '{}{}|{}'.format(COLLECTION_KEY_PREFIX, key, item['wiki_file'])
-            if not args.force and os.path.exists(os.path.join(out_dir, filename)):
-                files[manifest_key] = filename
+    try:
+        for key in collections:
+            collection = COLLECTIONS[key]
+            own_manifest, cache = manifest, None
+            if 'bwiki_page' in collection:
+                path = os.path.join(out_dir, collection['folder'], MANIFEST_NAME)
+                if path not in side_manifests:
+                    side_manifests[path] = load_manifest(path)
+                own_manifest = side_manifests[path]
+                if args.force or not isinstance(own_manifest.get('bwiki'), dict):
+                    own_manifest['bwiki'] = {}
+                cache = own_manifest['bwiki']
+            own_files = own_manifest['files']
+            try:
+                items = fetch_collection_files(key, cache)
+            except Exception as e:
+                print('  {:<13} FAILED to list: {}'.format(key, e))
+                failures.append('{} (collection): {}'.format(key, e))
                 continue
-            tasks.append({'filename': filename, 'url': item['url'], 'key': manifest_key})
-            new_bytes += item['size']
-            new_count += 1
-        print('  {:<13} {} files, {} already downloaded, {} new ({:.0f} MB)'.format(
-            key, len(items), len(items) - new_count, new_count, new_bytes / 1e6))
+            new_bytes = 0
+            new_count = 0
+            keys = ['{}{}|{}'.format(COLLECTION_KEY_PREFIX, key, item['wiki_file']) for item in items]
+            # a downloaded file stays where the manifest says, even if its folder is renamed
+            # later, and no other image may take its name
+            saved = {} if args.force else {
+                manifest_key: own_files[manifest_key] for manifest_key in keys
+                if manifest_key in own_files and os.path.exists(os.path.join(out_dir, own_files[manifest_key]))}
+            used_names = {normalize(filename) for filename in saved.values()}
+            captions = {}
+            for item, manifest_key in zip(items, keys):
+                filename = saved.get(manifest_key)
+                if filename is None:
+                    filename = collection_path(key, item)
+                    stem, ext = os.path.splitext(filename)
+                    suffix = 2
+                    # the output folder may be case-insensitive
+                    while normalize(filename) in used_names:
+                        filename = '{}_{}{}'.format(stem, suffix, ext)
+                        suffix += 1
+                    used_names.add(normalize(filename))
+                if item.get('captions'):
+                    captions[filename.split('/', 1)[1]] = item['captions']
+                if not args.force and os.path.exists(os.path.join(out_dir, filename)):
+                    own_files[manifest_key] = filename
+                    continue
+                tasks.append({'filename': filename, 'url': item['url'], 'key': manifest_key, 'files': own_files})
+                new_bytes += item.get('size') or 0
+                new_count += 1
+            # images listed from a BWIKI page come without their size
+            size = ' ({:.0f} MB)'.format(new_bytes / 1e6) if all('size' in item for item in items) else ''
+            print('  {:<13} {} files, {} already downloaded, {} new{}'.format(
+                key, len(items), len(items) - new_count, new_count, size))
+            if 'bwiki_page' in collection and not args.dry_run:
+                captions_path = os.path.join(out_dir, collection['folder'], CAPTIONS_NAME)
+                os.makedirs(os.path.dirname(captions_path), exist_ok=True)
+                save_manifest(captions_path, captions)
+    finally:
+        # keep what was learned about BWIKI, even on a dry run or when interrupted
+        save_side_manifests()
     if collections and ships:
         print('\n{} images to download in total'.format(len(tasks)))
 
@@ -630,16 +988,18 @@ def main():
             record_failure('{}: {}'.format(task['filename'], e))
             return
         record_success()
-        files[task['key']] = task['filename']
+        task.get('files', files)[task['key']] = task['filename']
         downloaded.append(size)
         print('[{}/{}] Saved {} ({:.1f} MB)'.format(count, len(tasks), task['filename'], size / 1e6))
         if len(downloaded) % MANIFEST_SAVE_INTERVAL == 0:
             save_manifest(manifest_path, manifest)
+            save_side_manifests()
 
     try:
         run_parallel(lambda task: download(task, out_dir), tasks, args.workers, on_download)
     finally:
         save_manifest(manifest_path, manifest)
+        save_side_manifests()
 
     print('\nDownloaded {} images ({:.1f} MB)'.format(len(downloaded), sum(downloaded) / 1e6))
     print_summary(len(ships), no_gallery, failures)
