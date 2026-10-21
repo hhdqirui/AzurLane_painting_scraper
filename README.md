@@ -70,6 +70,13 @@ python scraper.py --no-paintings --include bwiki # only the BWIKI images
 
 BWIKI temporarily blocks networks that send too many requests. If the scraper reports that BWIKI is rate-limiting your network, wait about 10 minutes and run it again. If image downloads fail, run it again with `--workers 2`.
 
+## Downloaded images
+The images downloaded so far (ship paintings and the English-wiki artwork collections, not `bwiki`) are kept on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch instead of `master`, so cloning the code stays small. To get them, clone that branch on its own (about 9.4 GB):
+```
+git clone --branch images --single-branch https://github.com/hhdqirui/AzurLane_painting_scraper.git
+```
+The `images/` folder in that clone includes `manifest.json`, so you can copy it next to `scraper.py` and run the scraper to download only what is new.
+
 ## How to run
 ```
 pip install -r requirements.txt

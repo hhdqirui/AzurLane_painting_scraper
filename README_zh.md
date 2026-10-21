@@ -70,6 +70,13 @@ python scraper.py --no-paintings --include bwiki # 只下载 BWIKI 的图片
 
 BWIKI 会暂时屏蔽请求太多的网络。如果爬虫提示 BWIKI 正在限制你的网络，等大约 10 分钟再运行。如果图片下载失败，可以加上 `--workers 2` 重新运行。
 
+## 已下载的图片
+目前已下载的图片（舰娘立绘和英文 Wiki 的美术资源合集，不包括 `bwiki`）放在 [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支，而不是 `master` 分支，这样克隆代码不会太大。想要这些图片，可以单独克隆这个分支（大约 9.4 GB）：
+```
+git clone --branch images --single-branch https://github.com/hhdqirui/AzurLane_painting_scraper.git
+```
+克隆下来的 `images/` 文件夹里包括 `manifest.json`，把它复制到 `scraper.py` 旁边再运行爬虫，就只会下载新的图片。
+
 ## 怎么跑
 ```
 pip install -r requirements.txt
