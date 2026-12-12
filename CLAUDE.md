@@ -1,31 +1,20 @@
 # Notes for Claude
 
-## Downloaded images live on the `images` branch, not on `master`
-`master` tracks code only. `images/` is in `.gitignore`, and this clone fetches only
-`master` and no tags (`remote.origin.fetch` and `remote.origin.tagOpt` are set for that),
-so `.git` stays at a few MB. The `images` branch on GitHub holds the images (about 9.4 GB).
+## Downloaded images live on a portable drive, not in the repository
+The scraper saves images to `E:\github_project\azurlane\images` by default
+(`DEFAULT_OUT_DIR` in `scraper.py`; `/mnt/e/github_project/azurlane/images` under WSL).
+They are too many and too large for GitHub, so they are not published anywhere.
 
-After a scraper run that downloads new images (anything except `--dry-run` or
-`--list-collections`), publish them to GitHub:
+- Run the scraper from WSL (`cd /mnt/d/github_projects/AzurLane_painting_scraper`), where
+  Python is installed. WSL does not always mount the portable drive on its own; the scraper
+  refuses to run until it is mounted (`sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e`)
+  so it never writes images into WSL's own file system.
+- `images/` is in `.gitignore`. Never commit images to this repo, and never use
+  `git add -f images`.
 
-```
-./publish_images.sh --dry-run   # show what would be committed
-./publish_images.sh             # commit to the images branch and push it
-```
-
-The script commits every file under `images/` except `images/bwiki/` and `*.part` files
-to the `images` branch and pushes it. It works from a throwaway partial clone in
-`.git/publish-images.*`, which it deletes when done. It downloads no existing images and
-leaves this repo's refs, index and history untouched. It reads every image once to find
-the changes, which takes a few minutes.
-
-Rules:
-- Never commit anything under `images/` to `master`, and never use `git add -f images`
-  in this repo.
-- Never fetch, check out or merge the `images` branch in this clone, and don't change the
-  fetch refspec or tag settings. Any of these pulls the 9.4 GB of images back into `.git`.
-- BWIKI images (`images/bwiki/`) are not committed anywhere.
-- Code changes go to `master` as usual. The code on the `images` branch is an old snapshot
-  and doesn't need updating.
-- Run the script from WSL (`cd /mnt/d/github_projects/AzurLane_painting_scraper`), where
-  git and Python are installed.
+## The old `images` branch
+GitHub still has an `images` branch with a snapshot of the images up to October 2026
+(about 9.4 GB). It is no longer updated. This clone fetches only `master` and no tags
+(`remote.origin.fetch` and `remote.origin.tagOpt` are set for that), so `.git` stays at a
+few MB. Never fetch, check out or merge the `images` branch in this clone, and don't change
+the fetch refspec or tag settings: any of these pulls the 9.4 GB back into `.git`.

@@ -16,7 +16,7 @@
 扫描全部 901 个舰娘大约需要 80 秒；如果没有改动，重新运行只需几秒。之后的下载时间只取决于新图片的数量。
 
 ## 只下载新图片
-输出文件夹里已存在的图片会被跳过，所以重新运行爬虫只会下载新皮肤。爬虫会生成 `images/manifest.json`，记录已下载的文件和图库缓存，即使 Wiki 以后修改了皮肤名称，已下载的图片仍然能被识别。
+输出文件夹里已存在的图片会被跳过，所以重新运行爬虫只会下载新皮肤。爬虫会在输出文件夹里生成 `manifest.json`，记录已下载的文件和图库缓存，即使 Wiki 以后修改了皮肤名称，已下载的图片仍然能被识别。
 
 每张图片会先写入 `.part` 文件，下载完成后才重命名。可以随时按 Ctrl+C 停止爬虫，重新运行就会从中断的地方继续。
 
@@ -70,12 +70,15 @@ python scraper.py --no-paintings --include bwiki # 只下载 BWIKI 的图片
 
 BWIKI 会暂时屏蔽请求太多的网络。如果爬虫提示 BWIKI 正在限制你的网络，等大约 10 分钟再运行。如果图片下载失败，可以加上 `--workers 2` 重新运行。
 
-## 已下载的图片
-目前已下载的图片（舰娘立绘和英文 Wiki 的美术资源合集，不包括 `bwiki`）放在 [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支，而不是 `master` 分支，这样克隆代码不会太大。想要这些图片，可以单独克隆这个分支（大约 9.4 GB）：
+## 图片保存在哪里
+图片太多太大，放不进 GitHub，所以爬虫默认把图片保存到移动硬盘上的 `E:\github_project\azurlane\images`。用 `--out DIR` 可以保存到别的地方。在 WSL 里也可以写 `E:\...` 这样的 Windows 路径，会自动变成 `/mnt/e/...`。
+
+如果硬盘没有插上，爬虫会报错退出。在 WSL 里还需要先挂载硬盘，否则图片会被保存到 WSL 内部：
 ```
-git clone --branch images --single-branch https://github.com/hhdqirui/AzurLane_painting_scraper.git
+sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 ```
-克隆下来的 `images/` 文件夹里包括 `manifest.json`，把它复制到 `scraper.py` 旁边再运行爬虫，就只会下载新的图片。
+
+[`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支上还有一份旧的图片快照（截至 2026 年 10 月，大约 9.4 GB，不包括 `bwiki`），但不再更新。其中的 `images/` 文件夹包括 `manifest.json`，把它复制到输出文件夹再运行爬虫，就只会下载新的图片。
 
 ## 怎么跑
 ```
@@ -90,7 +93,7 @@ python scraper.py
 | `--ships NAME ...` | 只爬取这些舰娘，例如 `--ships Akagi "Émile Bertin"` |
 | `--dry-run` | 只列出将要下载的图片，不下载 |
 | `--workers N` | 同时下载的图片数量（默认 4）。不要设太高：请求太多时 Wiki 会暂时屏蔽你的网络 |
-| `--out DIR` | 保存图片的文件夹（默认是脚本旁边的 `images/`） |
+| `--out DIR` | 保存图片的文件夹（默认是 `E:\github_project\azurlane\images`） |
 | `--include NAME ...` | 同时下载美术资源合集，例如 `--include story comics` 或 `--include art` |
 | `--no-paintings` | 不下载立绘，只下载 `--include` 指定的合集 |
 | `--list-collections` | 显示 `--include` 支持哪些合集，然后退出 |

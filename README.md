@@ -16,7 +16,7 @@ The scraper does not use a browser. It talks to the wiki's MediaWiki API directl
 A full scan of all 901 ships takes about 80 seconds, and a re-run with nothing changed takes a few seconds. After that, the download time depends only on how many images are new.
 
 ## Only new images are downloaded
-Images that already exist in the output folder are skipped, so re-running the scraper only downloads new skins. The scraper keeps `images/manifest.json`, which records downloaded files and cached gallery data. Images stay recognised even if the wiki renames a skin later.
+Images that already exist in the output folder are skipped, so re-running the scraper only downloads new skins. The scraper keeps `manifest.json` in the output folder, which records downloaded files and cached gallery data. Images stay recognised even if the wiki renames a skin later.
 
 Each image is first written to a `.part` file and renamed only when it is complete. You can stop the scraper at any time (Ctrl+C) and run it again to continue where it left off.
 
@@ -70,12 +70,15 @@ python scraper.py --no-paintings --include bwiki # only the BWIKI images
 
 BWIKI temporarily blocks networks that send too many requests. If the scraper reports that BWIKI is rate-limiting your network, wait about 10 minutes and run it again. If image downloads fail, run it again with `--workers 2`.
 
-## Downloaded images
-The images downloaded so far (ship paintings and the English-wiki artwork collections, not `bwiki`) are kept on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch instead of `master`, so cloning the code stays small. To get them, clone that branch on its own (about 9.4 GB):
+## Where the images are saved
+The images are too many and too large to keep on GitHub, so the scraper saves them to `E:\github_project\azurlane\images` on a portable drive by default. Use `--out DIR` to save them somewhere else. A Windows path like `E:\...` also works under WSL, where it becomes `/mnt/e/...`.
+
+The scraper stops with an error if the drive is not plugged in. Under WSL the drive must also be mounted, otherwise the images would be saved inside WSL instead:
 ```
-git clone --branch images --single-branch https://github.com/hhdqirui/AzurLane_painting_scraper.git
+sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 ```
-The `images/` folder in that clone includes `manifest.json`, so you can copy it next to `scraper.py` and run the scraper to download only what is new.
+
+An older snapshot of the images (up to October 2026, about 9.4 GB, not `bwiki`) is still on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch, but it is no longer updated. Its `images/` folder includes `manifest.json`, so you can copy it to your output folder and run the scraper to download only what is new.
 
 ## How to run
 ```
@@ -90,7 +93,7 @@ Options:
 | `--ships NAME ...` | Only scrape these ships, e.g. `--ships Akagi "Émile Bertin"` |
 | `--dry-run` | List the images that would be downloaded without downloading them |
 | `--workers N` | Number of parallel image downloads (default: 4). Keep it low: the wiki temporarily blocks networks that send too many requests |
-| `--out DIR` | Folder to save images to (default: `images/` next to the script) |
+| `--out DIR` | Folder to save images to (default: `E:\github_project\azurlane\images`) |
 | `--include NAME ...` | Also download artwork collections, e.g. `--include story comics` or `--include art` |
 | `--no-paintings` | Skip the ship paintings and download only the `--include` collections |
 | `--list-collections` | Show which collections `--include` accepts, then exit |

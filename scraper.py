@@ -40,6 +40,9 @@ USER_AGENT = 'AzurLanePaintingScraper/2.0 (+https://github.com/hhdqirui/AzurLane
 # so API calls use little concurrency; images come from a separate server.
 API_WORKERS = 3
 API_BATCH_SIZE = 50
+# The images are too many to keep in the repository, so they live on a portable drive.
+# Written as a Windows path; under WSL it becomes /mnt/e/... (see local_path).
+DEFAULT_OUT_DIR = r'E:\github_project\azurlane\images'
 MANIFEST_NAME = 'manifest.json'
 MANIFEST_VERSION = 1
 MANIFEST_SAVE_INTERVAL = 25
@@ -772,10 +775,34 @@ def save_manifest(path, manifest):
     os.replace(tmp_path, path)
 
 
+def local_path(path):
+    """Return a Windows path such as E:\\dir as this system sees it: /mnt/e/dir under WSL."""
+    match = re.match(r'([A-Za-z]):[\\/](.*)$', path)
+    if os.name == 'nt' or not match:
+        return path
+    return '/mnt/{}/{}'.format(match.group(1).lower(), match.group(2).replace('\\', '/'))
+
+
+def drive_problem(path):
+    """Return why the drive that path is on cannot be used, or None if it can."""
+    if os.name == 'nt':
+        drive = os.path.splitdrive(path)[0]
+        if drive and not os.path.isdir(drive + '\\'):
+            return 'drive {} is not available; plug in the drive that holds the images'.format(drive)
+        return None
+    match = re.match(r'/mnt/([a-z])(/|$)', path)
+    # an unmounted /mnt/e is a plain folder inside WSL: images saved there would
+    # not reach the drive, and the manifest on the drive would not be found
+    if match and not os.path.ismount('/mnt/' + match.group(1)):
+        return ('drive {0}: is not mounted in WSL. Plug it in, then run: '
+                'sudo mkdir -p /mnt/{1} && sudo mount -t drvfs {0}: /mnt/{1}').format(match.group(1).upper(), match.group(1))
+    return None
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description='Download Azur Lane ship paintings from the Azur Lane Wiki.')
-    parser.add_argument('--out', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'images'),
-                        help='folder to save images to (default: images/ next to this script)')
+    parser.add_argument('--out', default=DEFAULT_OUT_DIR,
+                        help='folder to save images to (default: {})'.format(DEFAULT_OUT_DIR.replace('%', '%%')))
     parser.add_argument('--workers', type=int, default=4, help='number of parallel image downloads (default: 4)')
     parser.add_argument('--ships', nargs='+', metavar='NAME', help='only scrape these ships, e.g. --ships Akagi "Emile Bertin"')
     parser.add_argument('--dry-run', action='store_true', help='list the images that would be downloaded without downloading')
@@ -812,7 +839,11 @@ def main():
     if args.no_paintings and not collections:
         print('--no-paintings leaves nothing to do; add --include (see --list-collections)')
         return 1
-    out_dir = os.path.abspath(args.out)
+    out_dir = os.path.abspath(local_path(args.out))
+    problem = drive_problem(out_dir)
+    if problem:
+        print('Cannot save images to {}: {}'.format(out_dir, problem))
+        return 1
     os.makedirs(out_dir, exist_ok=True)
     manifest_path = os.path.join(out_dir, MANIFEST_NAME)
     manifest = load_manifest(manifest_path)
