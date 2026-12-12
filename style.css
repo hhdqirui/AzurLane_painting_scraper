@@ -61,6 +61,57 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2
   color: var(--muted); font-size: 0.9rem; white-space: nowrap; cursor: pointer;
 }
 .toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+.tool {
+  position: relative; flex: none;
+  display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  font-size: 0.9rem; cursor: pointer;
+}
+.tool:hover { border-color: var(--muted); }
+.tool[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.tool svg { font-size: 18px; }
+.badge {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: var(--accent); color: #1a1406;
+  font-size: 0.75rem; font-weight: 700; line-height: 20px; text-align: center;
+}
+.badge[hidden] { display: none; }
+.break { display: none; }
+.lang {
+  flex: none; margin-left: auto; height: 32px; padding: 0 12px;
+  background: none; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--muted); font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+}
+.lang:hover { color: var(--text); border-color: var(--muted); }
+button.link {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--link); font-size: inherit; text-decoration: underline; text-underline-offset: 2px;
+}
+button.link:disabled { color: var(--muted); opacity: 0.5; cursor: default; text-decoration: none; }
+button.link[hidden] { display: none; }
+
+/* ---------- filter panel (rows of options, after BWIKI's 舰船图鉴) ---------- */
+.filters {
+  border-top: 1px solid var(--line);
+  padding: 6px 20px 12px;
+  max-height: min(56vh, 520px); overflow-y: auto; scrollbar-width: thin;
+}
+.filters[hidden] { display: none; }
+.f-row {
+  display: grid; grid-template-columns: 5.5em 1fr; gap: 12px; align-items: start;
+  padding: 7px 0; border-bottom: 1px solid rgba(36, 50, 79, 0.6);
+}
+.f-label { padding-top: 5px; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.f-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.f-opt { padding: 4px 10px; font-size: 0.8rem; }
+.f-opt.collab { border-style: dashed; }
+.f-opt.collab[aria-pressed="true"] { border-style: solid; }
+.f-sep { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--line); }
+.f-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding-top: 10px; color: var(--muted); font-size: 0.8rem;
+}
+.f-foot .link { flex: none; }
 
 .chips {
   display: flex; gap: 6px; overflow-x: auto;
@@ -81,6 +132,7 @@ svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2
 /* ---------- grid ---------- */
 main { flex: 1; padding: 4px 20px 32px; }
 .status { color: var(--muted); margin: 10px 0 14px; font-size: 0.9rem; }
+.status .link { margin-left: 10px; }
 
 /* Justified rows: each card grows in proportion to its aspect ratio, so all cards in
    a row end up the same height. The filler keeps the last row from stretching. */
@@ -203,12 +255,22 @@ main { flex: 1; padding: 4px 20px 32px; }
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
   :root { --row: 128px; --gap: 4px; }
-  .bar { flex-wrap: wrap; gap: 10px; padding: 10px 12px 6px; }
-  .brand span { font-size: 1rem; }
-  .search { order: 3; flex-basis: 100%; max-width: none; }
+  /* first line: name, variants and language; second line: search and filters */
+  .bar { flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px 6px; }
+  .brand { order: 1; flex: 1 1 auto; min-width: 0; }
+  .brand span { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; }
+  .toggle { order: 2; font-size: 0.85rem; }
+  .lang { order: 3; margin-left: 0; height: 30px; padding: 0 10px; }
+  .break { display: block; order: 4; flex-basis: 100%; height: 0; }
+  .search { order: 5; flex: 1 1 0; max-width: none; }
   .search kbd { display: none; }
-  .toggle { margin-left: auto; }
+  .tool { order: 6; padding: 0 11px; }
+  .tool-text { display: none; }
   .chips { padding: 4px 12px 10px; }
+  .filters { padding: 4px 12px 10px; max-height: 52vh; }
+  .f-row { grid-template-columns: 1fr; gap: 6px; }
+  .f-label { padding-top: 0; }
+  .f-foot { flex-direction: column; align-items: flex-start; gap: 6px; }
   main { padding: 4px 12px 24px; }
   .foot { padding: 14px 12px 20px; }
   .viewer[open] { grid-template-columns: 1fr; grid-template-rows: 62vh 1fr; }

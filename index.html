@@ -4,47 +4,64 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Azur Lane Gallery</title>
-<meta name="description" content="Search and view Azur Lane ship paintings, story CGs, loading screens and backgrounds.">
+<meta name="description" content="Search and view Azur Lane ship paintings, story CGs, loading screens and backgrounds. 碧蓝航线立绘、剧情CG与背景图库。">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=78b57c5b16">
-<script src="app.js?v=78b57c5b16" defer></script>
+<link rel="stylesheet" href="style.css?v=850d20ffa3">
+<script src="app.js?v=850d20ffa3" defer></script>
 </head>
-<body data-index="data/index.json?v=78b57c5b16">
+<body data-index="data/index.json?v=850d20ffa3">
 <header class="top">
   <div class="bar">
     <a class="brand" href="./">
       <img src="favicon.svg" alt="" width="28" height="28">
-      <span>Azur Lane Gallery</span>
+      <span data-t="title">Azur Lane Gallery</span>
     </a>
     <label class="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input id="q" type="search" placeholder="Search ships, skins, stories…" autocomplete="off"
-             spellcheck="false" list="names" aria-label="Search the gallery">
+             spellcheck="false" list="names" aria-label="Search the gallery"
+             data-t-attr="placeholder:search,aria-label:searchLabel">
       <kbd aria-hidden="true">/</kbd>
     </label>
     <datalist id="names"></datalist>
-    <label class="toggle" title="Also show the Without BG, Censored and other versions of each skin">
+    <button class="tool" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters"
+            data-t-attr="title:filters,aria-label:filters" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>
+      <span class="tool-text" data-t="filters">Filters</span>
+      <span class="badge" id="filter-badge" hidden></span>
+    </button>
+    <label class="toggle" title="Also show the Without BG, Censored and other versions of each skin"
+           data-t-attr="title:variantsTitle">
       <input type="checkbox" id="variants">
-      <span>Show variants</span>
+      <span data-t="variants">Show variants</span>
     </label>
+    <span class="break" aria-hidden="true"></span>
+    <button class="lang" id="lang" type="button">中文</button>
   </div>
-  <nav class="chips" id="chips" aria-label="Collections"></nav>
+  <nav class="chips" id="chips" aria-label="Collections" data-t-attr="aria-label:collections"></nav>
+  <section class="filters" id="filters" aria-labelledby="filter-toggle" hidden>
+    <div id="filter-rows"></div>
+    <div class="f-foot">
+      <span data-t="filterNote"></span>
+      <button class="link" id="filter-clear" type="button" data-t="clearFilters">Clear filters</button>
+    </div>
+  </section>
 </header>
 
 <main>
-  <p class="status" id="status" role="status">Loading the gallery…</p>
+  <p class="status"><span id="status" role="status">Loading the gallery…</span>
+    <button class="link" id="status-clear" type="button" data-t="clearFilters" hidden>Clear filters</button></p>
   <div class="grid" id="grid"></div>
   <div class="more" id="more" hidden></div>
 </main>
 
 <footer class="foot">
-  <p>Azur Lane and its artwork © Manjuu, Yongshi and Yostar. This is a non-commercial fan gallery, not
+  <p id="foot-1">Azur Lane and its artwork © Manjuu, Yongshi and Yostar. This is a non-commercial fan gallery, not
     affiliated with them. Images were collected from the <a href="https://azurlane.koumakan.jp">Azur Lane Wiki</a>
     and the <a href="https://wiki.biligame.com/blhx/影画相关">BWIKI</a>.</p>
-  <p>Full-size images are served by <a href="https://www.jsdelivr.com">jsDelivr</a> from the
-    <a id="repo-link" href="https://github.com/hhdqirui/AzurLane_painting_scraper">scraper's repository</a>.
-    <span id="updated"></span></p>
+  <p id="foot-2">Full-size images are served by <a href="https://www.jsdelivr.com">jsDelivr</a> from the
+    <a href="https://github.com/hhdqirui/AzurLane_painting_scraper">scraper's repository</a>.</p>
 </footer>
 
 <dialog class="viewer" id="viewer" aria-labelledby="v-title">
@@ -52,30 +69,30 @@
     <img class="v-thumb" id="v-thumb" alt="">
     <img class="v-full" id="v-full" alt="">
     <p class="v-loading" id="v-loading"></p>
-    <button class="v-nav v-prev" id="v-prev" type="button" aria-label="Previous image">
+    <button class="v-nav v-prev" id="v-prev" type="button" aria-label="Previous image" data-t-attr="aria-label:prev">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
     </button>
-    <button class="v-nav v-next" id="v-next" type="button" aria-label="Next image">
+    <button class="v-nav v-next" id="v-next" type="button" aria-label="Next image" data-t-attr="aria-label:next">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
     </button>
   </div>
   <aside class="v-info">
     <div class="v-head">
       <p class="v-count" id="v-count"></p>
-      <button class="v-close" id="v-close" type="button" aria-label="Close" autofocus>
+      <button class="v-close" id="v-close" type="button" aria-label="Close" data-t-attr="aria-label:close" autofocus>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
     <h2 id="v-title"></h2>
     <p class="v-sub" id="v-sub"></p>
-    <div class="v-variants" id="v-variants" role="group" aria-label="Variants"></div>
+    <div class="v-variants" id="v-variants" role="group" aria-label="Variants" data-t-attr="aria-label:variantsGroup"></div>
     <dl class="v-meta" id="v-meta"></dl>
     <div class="v-caption" id="v-caption"></div>
     <div class="v-actions">
-      <a class="button primary" id="v-open" target="_blank" rel="noopener">Open full size</a>
-      <a class="button" id="v-source" target="_blank" rel="noopener">View on the wiki</a>
+      <a class="button primary" id="v-open" target="_blank" rel="noopener" data-t="open">Open full size</a>
+      <a class="button" id="v-source" target="_blank" rel="noopener" data-t="source">View on the wiki</a>
     </div>
-    <p class="v-hint">← → to browse · click the image to zoom · Esc to close</p>
+    <p class="v-hint" data-t="hint">← → to browse · click the image to zoom · Esc to close</p>
   </aside>
 </dialog>
 </body>
