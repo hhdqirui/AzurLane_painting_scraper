@@ -83,7 +83,9 @@ sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 A copy of the images, `bwiki` included, is kept on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch (about 12 GB), and `python3 publish.py images` uploads new ones to it (see [Gallery site](#gallery-site)). Its `images/` folder includes `manifest.json`, so you can copy it to your output folder and run the scraper to download only what is new.
 
 ## Gallery site
-The [Azur Lane Gallery](https://hhdqirui.github.io/AzurLane_painting_scraper/) shows every downloaded image. Search by ship, skin, story or caption, filter by collection, and open an image to see it at full size. Each skin shows its main painting; tick **Show variants** to also see its Without BG, Censored and other versions.
+The [Azur Lane Gallery](https://hhdqirui.github.io/AzurLane_painting_scraper/) shows every downloaded image. Search by ship, skin, story or caption, in English or Chinese, pick a collection, and open an image to see it at full size. Each skin shows its main painting; tick **Show variants** to also see its Without BG, Censored and other versions.
+
+**Filters** narrow the ship paintings the way BWIKI's [舰船图鉴](https://wiki.biligame.com/blhx/舰船图鉴) does: by group (retrofit, oath, research, META, collab), type, rarity and faction, plus a row of skin themes (swimsuit, Live2D and others). In a row any selected option matches, and every row with a selection must match. Each option shows how many paintings it would leave. The **中文 / English** button switches the page to Chinese and back, with Chinese ship and skin names, and the page remembers the choice. A link can choose the language with `?lang=zh` or `?lang=en`.
 
 A GitHub Pages site may be at most 1 GB and the images take about 12 GB, so the site comes in two parts:
 - The `gh-pages` branch holds the page, a search index and a small WebP thumbnail of every image (about 250 MB). GitHub Pages serves it.
@@ -96,6 +98,8 @@ python3 build_site.py       # make the thumbnails and search index in E:\github_
 python3 publish.py site     # upload the site to the gh-pages branch
 ```
 `publish.py` commits from a temporary clone that holds no images, so this repository stays small, and it splits large uploads into pushes of at most 1 GB (GitHub refuses pushes over 2 GB). Add `--dry-run` to see what would change. `build_site.py` only makes thumbnails for new or changed images. Both use the default image folder, not `--out`.
+
+For the filters and Chinese names, `build_site.py` reads the Azur Lane Wiki's `ships` and `ship_skins` tables, and BWIKI's [舰船名称对照表](https://wiki.biligame.com/blhx/舰船名称对照表) (one BWIKI request). That page is needed because the CN server shows many Sakura Empire and Iron Blood ships under code names: the wiki lists Akagi as 凰, and BWIKI's table gives 赤城. The tables are saved in `E:\github_project\azurlane\.wiki_data.json`. If one cannot be fetched, the build uses the saved copy.
 
 To look at the site before publishing it, run `python3 -m http.server -d /mnt/e/github_project/azurlane/site 8000` and open http://localhost:8000. The page's code is in `site/`; `build_site.py` copies it next to the thumbnails.
 

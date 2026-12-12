@@ -83,7 +83,9 @@ sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支上保存着一份图片（包括 `bwiki`，大约 12 GB），`python3 publish.py images` 会把新图片上传到这个分支（见[图库网站](#图库网站)）。其中的 `images/` 文件夹包括 `manifest.json`，把它复制到输出文件夹再运行爬虫，就只会下载新的图片。
 
 ## 图库网站
-[碧蓝航线图库](https://hhdqirui.github.io/AzurLane_painting_scraper/) 展示所有下载的图片。可以按舰娘、皮肤、剧情或图片说明搜索，按合集筛选，点开图片查看原图。每个皮肤默认只显示主立绘；勾选 **Show variants** 可以同时显示没有背景、和谐等其他版本。
+[碧蓝航线图库](https://hhdqirui.github.io/AzurLane_painting_scraper/) 展示所有下载的图片。可以用中文或英文按舰娘、皮肤、剧情或图片说明搜索，选择合集，点开图片查看原图。每个皮肤默认只显示主立绘；勾选 **显示差分**（Show variants）可以同时显示无背景、和谐版等其他版本。
+
+**筛选** 和 BWIKI 的[舰船图鉴](https://wiki.biligame.com/blhx/舰船图鉴)一样筛选舰船立绘：按分组（改造、誓约、方案、META、联动）、类型、稀有度和阵营，另外还有一行皮肤主题（泳装、动态等）。同一行中选中的条件满足任意一个即可，选了条件的各行必须同时满足。每个条件旁边显示选中后剩下多少张立绘。**中文 / English** 按钮在中英文界面之间切换，中文界面显示中文舰船名和皮肤名，网页会记住选择。链接里加上 `?lang=zh` 或 `?lang=en` 可以指定语言。
 
 GitHub Pages 网站最大 1 GB，而图片大约有 12 GB，所以网站分成两部分：
 - `gh-pages` 分支存放网页、搜索索引和每张图片的 WebP 小缩略图（大约 250 MB），由 GitHub Pages 提供。
@@ -96,6 +98,8 @@ python3 build_site.py       # 在 E:\github_project\azurlane\site 生成缩略�
 python3 publish.py site     # 把网站上传到 gh-pages 分支
 ```
 `publish.py` 在一个不含图片的临时克隆里提交，所以本仓库始终很小；上传量大时会拆成每次最多 1 GB 的多次推送（GitHub 拒绝超过 2 GB 的推送）。加上 `--dry-run` 可以只查看会有哪些改动。`build_site.py` 只为新增或改动的图片生成缩略图。两者都使用默认的图片文件夹，不支持 `--out`。
+
+筛选条件和中文名来自 Azur Lane Wiki 的 `ships` 和 `ship_skins` 表，以及 BWIKI 的[舰船名称对照表](https://wiki.biligame.com/blhx/舰船名称对照表)（只请求 BWIKI 一次）。需要对照表是因为国服用代号显示很多重樱和铁血舰船：Wiki 里赤城的中文名是“凰”，对照表给出“赤城”。这些表保存在 `E:\github_project\azurlane\.wiki_data.json`，某张表获取失败时，构建会使用保存的副本。
 
 发布前想先看看网站，可以运行 `python3 -m http.server -d /mnt/e/github_project/azurlane/site 8000`，然后打开 http://localhost:8000。网页代码在 `site/` 里，`build_site.py` 会把它复制到缩略图旁边。
 

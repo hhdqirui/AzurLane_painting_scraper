@@ -20,6 +20,12 @@ The scraper saves images to `E:\github_project\azurlane\images` by default
 - `gh-pages` holds the gallery site (page, search index, about 250 MB of thumbnails),
   served by GitHub Pages at https://hhdqirui.github.io/AzurLane_painting_scraper/.
   `python3 build_site.py` builds it and `python3 publish.py site` uploads it.
+- The site's filters and Chinese names come from the Azur Lane Wiki's `ships` and
+  `ship_skins` Cargo tables and BWIKI's 舰船名称对照表, fetched on every build (one BWIKI
+  request, so it counts against BWIKI's firewall limit) and saved in `.wiki_data.json` next
+  to `images/` for builds that cannot fetch them. The wiki's `CNName` is the CN server's
+  name, a code name for many Sakura Empire and Iron Blood ships (Akagi is 凰). Don't show it
+  without the code-name table, which gives the names players use (赤城).
 - The site loads full-size images through jsDelivr from the `images` branch, pinned to the
   commit that `build_site.py` read. So after `publish.py images`, rebuild and republish
   the site, or the new images show as "not uploaded yet".
