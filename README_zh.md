@@ -5,6 +5,8 @@
 
 加上 `--include` 参数，还可以下载图库页面以外的美术资源：剧情 CG、加载画面、漫画、皮肤背景等等。`--include bwiki` 还会下载 [BWIKI](https://wiki.biligame.com/blhx/影画相关) 收录的剧情地图、CG、登录界面和特殊背景。详见[美术资源合集](#美术资源合集)。
 
+下载的图片可以在 **[碧蓝航线图库](https://hhdqirui.github.io/AzurLane_painting_scraper/)** 上浏览和搜索。详见[图库网站](#图库网站)。
+
 ## 原理
 爬虫不使用浏览器，而是直接调用 Wiki 的 MediaWiki API：
 1. 几次查询获取 Wiki 上所有舰娘的图库页面。
@@ -71,14 +73,31 @@ python scraper.py --no-paintings --include bwiki # 只下载 BWIKI 的图片
 BWIKI 会暂时屏蔽请求太多的网络。如果爬虫提示 BWIKI 正在限制你的网络，等大约 10 分钟再运行。如果图片下载失败，可以加上 `--workers 2` 重新运行。
 
 ## 图片保存在哪里
-图片太多太大，放不进 GitHub，所以爬虫默认把图片保存到移动硬盘上的 `E:\github_project\azurlane\images`。用 `--out DIR` 可以保存到别的地方。在 WSL 里也可以写 `E:\...` 这样的 Windows 路径，会自动变成 `/mnt/e/...`。
+爬虫默认把图片保存到移动硬盘上的 `E:\github_project\azurlane\images`。用 `--out DIR` 可以保存到别的地方。在 WSL 里也可以写 `E:\...` 这样的 Windows 路径，会自动变成 `/mnt/e/...`。
 
 如果硬盘没有插上，爬虫会报错退出。在 WSL 里还需要先挂载硬盘，否则图片会被保存到 WSL 内部：
 ```
 sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 ```
 
-[`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支上还有一份旧的图片快照（截至 2026 年 10 月，大约 9.4 GB，不包括 `bwiki`），但不再更新。其中的 `images/` 文件夹包括 `manifest.json`，把它复制到输出文件夹再运行爬虫，就只会下载新的图片。
+[`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) 分支上保存着一份图片（包括 `bwiki`，大约 12 GB），`python3 publish.py images` 会把新图片上传到这个分支（见[图库网站](#图库网站)）。其中的 `images/` 文件夹包括 `manifest.json`，把它复制到输出文件夹再运行爬虫，就只会下载新的图片。
+
+## 图库网站
+[碧蓝航线图库](https://hhdqirui.github.io/AzurLane_painting_scraper/) 展示所有下载的图片。可以按舰娘、皮肤、剧情或图片说明搜索，按合集筛选，点开图片查看原图。每个皮肤默认只显示主立绘；勾选 **Show variants** 可以同时显示没有背景、和谐等其他版本。
+
+GitHub Pages 网站最大 1 GB，而图片大约有 12 GB，所以网站分成两部分：
+- `gh-pages` 分支存放网页、搜索索引和每张图片的 WebP 小缩略图（大约 250 MB），由 GitHub Pages 提供。
+- 原图仍然放在 `images` 分支上。网站通过 [jsDelivr](https://www.jsdelivr.com) CDN 加载原图，地址固定指向该分支的某一个提交。
+
+下载新图片后，在挂载了移动硬盘的 WSL 里运行下面三条命令更新网站：
+```
+python3 publish.py images   # 把新图片上传到 images 分支
+python3 build_site.py       # 在 E:\github_project\azurlane\site 生成缩略图和搜索索引
+python3 publish.py site     # 把网站上传到 gh-pages 分支
+```
+`publish.py` 在一个不含图片的临时克隆里提交，所以本仓库始终很小；上传量大时会拆成每次最多 1 GB 的多次推送（GitHub 拒绝超过 2 GB 的推送）。加上 `--dry-run` 可以只查看会有哪些改动。`build_site.py` 只为新增或改动的图片生成缩略图。两者都使用默认的图片文件夹，不支持 `--out`。
+
+发布前想先看看网站，可以运行 `python3 -m http.server -d /mnt/e/github_project/azurlane/site 8000`，然后打开 http://localhost:8000。网页代码在 `site/` 里，`build_site.py` 会把它复制到缩略图旁边。
 
 ## 怎么跑
 ```
@@ -105,6 +124,8 @@ python scraper.py
 - Python
 - requests
 - lxml
+- Pillow（为图库网站生成缩略图）
+- HTML、CSS 和 JavaScript（图库网站，不使用框架）
 
 ## 欢迎使用与提交PR
 

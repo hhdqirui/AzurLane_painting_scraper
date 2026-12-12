@@ -5,6 +5,8 @@ It downloads **every painting variant of every skin of every ship**: Default, Wi
 
 With `--include` it also downloads the artwork that lives outside the ship galleries: story CGs, loading screens, comics, skin backgrounds and more. `--include bwiki` adds the story maps, CGs, login screens and special backgrounds collected on the Chinese [BWIKI](https://wiki.biligame.com/blhx/影画相关). See [Artwork collections](#artwork-collections).
 
+Browse the downloaded images on the **[Azur Lane Gallery](https://hhdqirui.github.io/AzurLane_painting_scraper/)**, a searchable site built from them. See [Gallery site](#gallery-site).
+
 ## How it works
 The scraper does not use a browser. It talks to the wiki's MediaWiki API directly:
 1. A few queries list every ship gallery page on the wiki.
@@ -71,14 +73,31 @@ python scraper.py --no-paintings --include bwiki # only the BWIKI images
 BWIKI temporarily blocks networks that send too many requests. If the scraper reports that BWIKI is rate-limiting your network, wait about 10 minutes and run it again. If image downloads fail, run it again with `--workers 2`.
 
 ## Where the images are saved
-The images are too many and too large to keep on GitHub, so the scraper saves them to `E:\github_project\azurlane\images` on a portable drive by default. Use `--out DIR` to save them somewhere else. A Windows path like `E:\...` also works under WSL, where it becomes `/mnt/e/...`.
+The scraper saves the images to `E:\github_project\azurlane\images` on a portable drive by default. Use `--out DIR` to save them somewhere else. A Windows path like `E:\...` also works under WSL, where it becomes `/mnt/e/...`.
 
 The scraper stops with an error if the drive is not plugged in. Under WSL the drive must also be mounted, otherwise the images would be saved inside WSL instead:
 ```
 sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e
 ```
 
-An older snapshot of the images (up to October 2026, about 9.4 GB, not `bwiki`) is still on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch, but it is no longer updated. Its `images/` folder includes `manifest.json`, so you can copy it to your output folder and run the scraper to download only what is new.
+A copy of the images, `bwiki` included, is kept on the [`images`](https://github.com/hhdqirui/AzurLane_painting_scraper/tree/images) branch (about 12 GB), and `python3 publish.py images` uploads new ones to it (see [Gallery site](#gallery-site)). Its `images/` folder includes `manifest.json`, so you can copy it to your output folder and run the scraper to download only what is new.
+
+## Gallery site
+The [Azur Lane Gallery](https://hhdqirui.github.io/AzurLane_painting_scraper/) shows every downloaded image. Search by ship, skin, story or caption, filter by collection, and open an image to see it at full size. Each skin shows its main painting; tick **Show variants** to also see its Without BG, Censored and other versions.
+
+A GitHub Pages site may be at most 1 GB and the images take about 12 GB, so the site comes in two parts:
+- The `gh-pages` branch holds the page, a search index and a small WebP thumbnail of every image (about 250 MB). GitHub Pages serves it.
+- The full-size images stay on the `images` branch. The site loads them through the [jsDelivr](https://www.jsdelivr.com) CDN, at addresses pinned to one commit of that branch.
+
+To update the site after downloading new images, run from WSL with the portable drive mounted:
+```
+python3 publish.py images   # upload new images to the images branch
+python3 build_site.py       # make the thumbnails and search index in E:\github_project\azurlane\site
+python3 publish.py site     # upload the site to the gh-pages branch
+```
+`publish.py` commits from a temporary clone that holds no images, so this repository stays small, and it splits large uploads into pushes of at most 1 GB (GitHub refuses pushes over 2 GB). Add `--dry-run` to see what would change. `build_site.py` only makes thumbnails for new or changed images. Both use the default image folder, not `--out`.
+
+To look at the site before publishing it, run `python3 -m http.server -d /mnt/e/github_project/azurlane/site 8000` and open http://localhost:8000. The page's code is in `site/`; `build_site.py` copies it next to the thumbnails.
 
 ## How to run
 ```
@@ -105,6 +124,8 @@ If some downloads fail (e.g. network errors), they are listed at the end. Run th
 - Python
 - requests
 - lxml
+- Pillow (thumbnails for the gallery site)
+- HTML, CSS and JavaScript (the gallery site, no framework)
 
 ## Welcome to contribute!
 You are welcome to submit PRs and post in issue tracker.
