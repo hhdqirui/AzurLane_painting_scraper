@@ -6383,32 +6383,32 @@
      "is_main": true,
      "skin": "Dawn-Phoenix's Summons",
      "url": "https://azurlane.netojuu.com/images/3/34/AkagiSpring.png",
-     "variant": "Default",
+     "variant": "AkagiSpring",
      "wiki_file": "AkagiSpring.png"
     },
     {
      "is_main": false,
      "skin": "Dawn-Phoenix's Summons",
      "url": "https://azurlane.netojuu.com/images/a/a5/AkagiSpringWithoutBG.png",
-     "variant": "Without BG",
+     "variant": "WithoutBG",
      "wiki_file": "AkagiSpringWithoutBG.png"
     },
     {
      "is_main": true,
      "skin": "Precipice of Sweetness",
      "url": "https://azurlane.netojuu.com/images/5/5b/AkagiNew_Year2.png",
-     "variant": "Default",
+     "variant": "AkagiNew_Year2",
      "wiki_file": "AkagiNew_Year2.png"
     },
     {
      "is_main": false,
      "skin": "Precipice of Sweetness",
      "url": "https://azurlane.netojuu.com/images/4/45/AkagiNew_Year2WithoutBG.png",
-     "variant": "Without BG",
+     "variant": "WithoutBG",
      "wiki_file": "AkagiNew_Year2WithoutBG.png"
     }
    ],
-   "touched": "2026-09-10T22:39:03Z"
+   "touched": "2026-11-14T11:37:55Z"
   },
   "Akagi µ": {
    "paintings": [
