@@ -59,7 +59,7 @@ BWIKI_BLOCKED = ('BWIKI is rate-limiting this network (blocked by its security p
 # headings of the BWIKI page and the folders their galleries are saved to
 BWIKI_SECTIONS = {'剧情地图/关卡背景/CG': 'story', '登录界面/过场图': 'loading screens',
                   '特殊背景': 'special backgrounds', '早期碧蓝壁纸': 'early wallpapers',
-                  '国服/国际服/日服登录加载图': 'update screens'}
+                  '国服/国际服/日服登录加载图': 'update screens', '养成计划': 'raising project'}
 BWIKI_LEAD_FOLDER = 'loading screens'   # the page opens with the current login screen
 BWIKI_STORY_FOLDER = 'story'            # captions there name the story -> a folder per story
 BWIKI_FOLDER_MAX = 60
@@ -156,6 +156,8 @@ BR_RE = re.compile(r'<br\s*/?>', re.I)
 EXTERNAL_LINK_RE = re.compile(r'\[(?:https?:)?//[^\s\]]+(?:\s+([^\]]*))?\]', re.I)
 WIKI_LINK_RE = re.compile(r'\[\[([^|\]]*)(?:\|([^\]]*))?\]\]')
 TAG_RE = re.compile(r'<[^>]*>')
+# editors' notes such as {{#info:与educate_tb_1.png一致，仅命名不同}}, shown as a hover icon
+INFO_TEMPLATE_RE = re.compile(r'\{\{\s*#info\s*:[^{}]*\}\}', re.I)
 
 PUNCTUATION_TABLE = str.maketrans('', '', string.punctuation)
 WINDOWS_ILLEGAL_TABLE = str.maketrans('', '', '<>:"/\\|?*')
@@ -468,6 +470,7 @@ def clean_caption(raw):
     or descriptions such as `主界面白天<br>画师：[https://twitter.com/x name]`; the
     text keeps what a reader sees and the links keep where it points to.
     """
+    raw = INFO_TEMPLATE_RE.sub('', raw)
     links = []
     for url in HREF_RE.findall(raw) + URL_RE.findall(raw):
         url = unescape(url)

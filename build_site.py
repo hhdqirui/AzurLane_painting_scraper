@@ -65,6 +65,7 @@ CATEGORIES = {
     'bwiki/special backgrounds': ('BWIKI · Special backgrounds', 'BWIKI · 特殊背景'),
     'bwiki/early wallpapers': ('BWIKI · Early wallpapers', 'BWIKI · 早期碧蓝壁纸'),
     'bwiki/update screens': ('BWIKI · Update screens', 'BWIKI · 各服登录加载图'),
+    'bwiki/raising project': ('BWIKI · Raising project', 'BWIKI · 养成计划'),
 }
 
 # ---- ship data for the filters, after BWIKI's 舰船图鉴 page ----
